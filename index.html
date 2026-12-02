@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#05070f" />
+<title>NEON AMBULANCE — Night City Rescue</title>
+<style>
+  :root{
+    --cyan:#35e6ff; --red:#ff2d55; --blue:#2f6bff; --gold:#ffcf5c;
+    --panel:rgba(7,11,22,.66); --stroke:rgba(120,200,255,.2);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;background:#04060c;color:#e8f4ff;
+    font-family:ui-sans-serif,system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    user-select:none;touch-action:none}
+  #c{display:block;width:100%;height:100%;background:#04060c}
+
+  .hud{position:fixed;inset:0;pointer-events:none;
+    padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right))
+            max(12px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+  .panel{background:var(--panel);border:1px solid var(--stroke);border-radius:14px;
+    backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+    box-shadow:0 10px 34px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.06)}
+  .lbl{font-size:8.5px;letter-spacing:.22em;text-transform:uppercase;color:#7fa6c9;font-weight:800}
+  .val{font-variant-numeric:tabular-nums;font-weight:800;line-height:1}
+
+  /* top bar */
+  .top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+  .speedo{padding:9px 15px 11px;min-width:132px}
+  .speedo .val{font-size:38px;letter-spacing:-.03em;color:#eafcff;
+    text-shadow:0 0 22px rgba(53,230,255,.55)}
+  .speedo .unit{font-size:10px;letter-spacing:.2em;color:#6f95b5;margin-left:6px}
+  .bars{margin-top:7px;display:grid;gap:5px}
+  .bar{height:5px;border-radius:99px;background:rgba(255,255,255,.09);overflow:hidden}
+  .bar > i{display:block;height:100%;width:50%;border-radius:99px;transition:width .12s linear}
+  #boostBar > i{background:linear-gradient(90deg,#35e6ff,#7a5cff)}
+  #hpBar > i{background:linear-gradient(90deg,#ff2d55,#ff9d5c)}
+  .right{display:grid;gap:8px;justify-items:end}
+  .mission{padding:9px 13px;max-width:min(46vw,300px)}
+  .mission .title{font-size:12.5px;font-weight:800;color:#dff3ff;margin-top:2px}
+  .mission .sub{font-size:10px;color:#87a9c6;margin-top:3px;letter-spacing:.06em}
+  .mission .dist{font-size:19px;font-weight:900;color:var(--cyan);
+    text-shadow:0 0 16px rgba(53,230,255,.5)}
+  .money{padding:7px 13px;font-size:13px;font-weight:800;color:var(--gold);
+    letter-spacing:.04em;text-shadow:0 0 16px rgba(255,207,92,.4)}
+
+  /* minimap */
+  .mapwrap{position:fixed;right:max(14px,env(safe-area-inset-right));
+    bottom:calc(96px + env(safe-area-inset-bottom));padding:6px;border-radius:16px}
+  #map{display:block;width:132px;height:132px;border-radius:12px}
+
+  /* district + toast */
+  .district{position:fixed;left:50%;top:16%;transform:translateX(-50%);text-align:center;
+    opacity:0;transition:opacity .5s}
+  .district.on{opacity:1}
+  .district .jp{font-size:30px;font-weight:900;letter-spacing:.16em;color:#fff;
+    text-shadow:0 0 30px rgba(255,45,85,.6),0 0 70px rgba(53,230,255,.35)}
+  .district .en{font-size:9px;letter-spacing:.5em;text-transform:uppercase;color:#8fb3cf;margin-top:4px}
+  .toast{position:fixed;left:50%;bottom:calc(78px + env(safe-area-inset-bottom));
+    transform:translateX(-50%);padding:8px 16px;border-radius:99px;font-size:10.5px;
+    letter-spacing:.18em;text-transform:uppercase;color:#bfe4ff;opacity:0;transition:opacity .4s}
+  .toast.on{opacity:1}
+
+  /* touch controls */
+  .touch{position:fixed;inset:auto 0 0 0;height:190px;pointer-events:none;display:none}
+  .btn{position:absolute;pointer-events:auto;border-radius:22px;display:grid;place-items:center;
+    background:linear-gradient(180deg,rgba(20,30,54,.78),rgba(9,14,28,.86));
+    border:1px solid rgba(120,200,255,.26);color:#cfeaff;font-size:22px;font-weight:800;
+    box-shadow:0 8px 26px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.08);
+    transition:transform .07s, background .1s}
+  .btn:active,.btn.on{transform:scale(.96);background:linear-gradient(180deg,rgba(40,70,120,.9),rgba(16,26,48,.95))}
+  .btn small{font-size:8.5px;letter-spacing:.16em;color:#7fa6c9;font-weight:700;margin-top:2px}
+  #bLeft{left:18px;bottom:26px;width:74px;height:74px}
+  #bRight{left:104px;bottom:26px;width:74px;height:74px}
+  #bGas{right:18px;bottom:26px;width:88px;height:88px;border-radius:50%;
+    border-color:rgba(53,230,255,.45);color:#a9f4ff}
+  #bBrake{right:114px;bottom:22px;width:68px;height:68px;border-radius:50%;
+    border-color:rgba(255,45,85,.4);color:#ffb3c4}
+  #bBoost{right:26px;bottom:124px;width:70px;height:56px;border-radius:16px;
+    border-color:rgba(122,92,255,.5);color:#c9bcff}
+  #bSiren{right:110px;bottom:104px;width:56px;height:56px;border-radius:50%;font-size:18px}
+  @media (pointer:coarse){ .touch{display:block} .mapwrap{bottom:calc(206px + env(safe-area-inset-bottom))} }
+
+  /* overlays */
+  .overlay{position:fixed;inset:0;display:flex;align-items:flex-start;justify-content:center;
+    overflow-y:auto;overscroll-behavior:contain;padding:18px;z-index:8;
+    background:radial-gradient(115% 90% at 50% 42%, rgba(6,12,28,.10), rgba(2,4,10,.78));
+    backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);transition:opacity .28s}
+  .overlay.hide{opacity:0;pointer-events:none;visibility:hidden;
+    transition:opacity .28s, visibility 0s linear .28s}
+  .overlay.hide *{pointer-events:none!important}
+  .card{width:min(470px,94vw);margin:auto;padding:26px 24px 22px;border-radius:24px;text-align:center;
+    background:linear-gradient(180deg,rgba(13,21,44,.94),rgba(6,10,22,.96));
+    border:1px solid rgba(120,200,255,.2);
+    box-shadow:0 36px 110px rgba(0,0,0,.75), inset 0 1px 0 rgba(255,255,255,.07)}
+  h1{margin:0;font-size:clamp(30px,8vw,46px);line-height:.92;letter-spacing:-.02em;
+    background:linear-gradient(180deg,#fff,#9fe9ff 55%,#2f9cff);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    filter:drop-shadow(0 0 26px rgba(53,230,255,.45))}
+  .jp-title{font-size:11px;letter-spacing:.55em;color:#ff5f8f;margin:6px 0 14px;font-weight:800}
+  .brief{font-size:12.5px;line-height:1.65;color:#a9c6df;margin:0 0 16px}
+  .brief b{color:#eaf7ff}
+  .keys{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:0 0 18px;text-align:left}
+  .key{display:flex;align-items:center;gap:8px;font-size:11.5px;color:#a9c6df;
+    background:rgba(255,255,255,.035);border:1px solid rgba(130,190,255,.13);
+    border-radius:10px;padding:7px 9px}
+  kbd{font:inherit;font-size:10px;font-weight:800;color:#dff3ff;background:rgba(53,230,255,.12);
+    border:1px solid rgba(53,230,255,.35);border-radius:6px;padding:2px 6px;min-width:22px;text-align:center}
+  button{pointer-events:auto;font:inherit;font-weight:900;letter-spacing:.14em;text-transform:uppercase;
+    font-size:13px;color:#04121a;cursor:pointer;padding:14px 32px;border:0;border-radius:13px;
+    background:linear-gradient(180deg,#9df4ff,#35dcf7 55%,#17a9d2);
+    box-shadow:0 12px 34px rgba(53,220,247,.32), inset 0 1px 0 rgba(255,255,255,.65);
+    transition:transform .12s, filter .12s}
+  button:hover{transform:translateY(-1px);filter:brightness(1.07)}
+  button:active{transform:translateY(1px) scale(.99)}
+  .stats{display:flex;justify-content:center;gap:26px;margin:4px 0 18px}
+  .stats div{font-size:9px;letter-spacing:.18em;text-transform:uppercase;color:#7fa6c9}
+  .stats b{display:block;font-size:22px;color:#eaf7ff;letter-spacing:0;margin-top:3px}
+  .best{font-size:10.5px;letter-spacing:.16em;color:#6f92b0;text-transform:uppercase;margin-top:12px}
+  .best b{color:#cfe9ff}
+  /* short screens (phone landscape, chat preview panes): keep the start
+     button on screen and let the overlay scroll instead of clipping it */
+  @media (max-height:600px){
+    .overlay{padding:10px}
+    .card{padding:14px 18px 12px;border-radius:18px}
+    h1{font-size:clamp(22px,5.2vh,32px)}
+    .jp-title{font-size:9px;letter-spacing:.4em;margin:3px 0 9px}
+    .brief{display:none}
+    .keys{grid-template-columns:1fr 1fr 1fr;gap:5px;margin-bottom:10px}
+    .key{padding:5px 7px;font-size:10px;gap:6px}
+    kbd{font-size:9px;padding:1px 5px;min-width:18px}
+    button{padding:11px 28px;font-size:12px}
+    .best{margin-top:7px;font-size:9.5px}
+    .stats{gap:18px;margin:2px 0 10px}
+    .stats b{font-size:18px}
+  }
+  @media (max-height:420px){
+    .keys{display:none}
+    .card{padding:11px 16px 10px}
+    .best{margin-top:4px}
+    .jp-title{margin:2px 0 7px}
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div class="hud">
+  <div class="top">
+    <div class="panel speedo">
+      <div class="lbl">km/h</div>
+      <div class="val"><span id="spd">0</span><span class="unit">KM/H</span></div>
+      <div class="bars">
+        <div class="bar" id="boostBar"><i style="width:100%"></i></div>
+        <div class="bar" id="hpBar"><i style="width:100%"></i></div>
+      </div>
+    </div>
+    <div class="right">
+      <div class="panel mission">
+        <div class="lbl" id="mLabel">Mission</div>
+        <div class="title" id="mTitle">Pick up patient 1/2</div>
+        <div class="sub"><span id="mDist">0 m</span> · <span id="mTime">3:00</span></div>
+      </div>
+      <div class="panel money">¥ <span id="money">0</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="mapwrap panel"><canvas id="map" width="264" height="264"></canvas></div>
+<div class="district" id="district"><div class="jp" id="dJp">新宿</div><div class="en" id="dEn">Shinjuku</div></div>
+<div class="toast" id="toast"></div>
+
+<div class="touch">
+  <div class="btn" id="bLeft">◀</div>
+  <div class="btn" id="bRight">▶</div>
+  <div class="btn" id="bGas">▲<small>GAS</small></div>
+  <div class="btn" id="bBrake">▼<small>BRAKE</small></div>
+  <div class="btn" id="bBoost">⚡<small>BOOST</small></div>
+  <div class="btn" id="bSiren">🚨</div>
+</div>
+
+<div class="overlay" id="start">
+  <div class="card">
+    <h1>NEON AMBULANCE</h1>
+    <div class="jp-title">夜の救急 · NIGHT CITY RESCUE</div>
+    <p class="brief">Two patients are waiting somewhere in this 12-district megacity.<br>
+      Reach them, <b>stop to load</b>, then race to the hospital before the clock runs out.<br>
+      Civilians scatter for your siren, traffic obeys the lights and pulls over. Mind the sidewalks.</p>
+    <div class="keys">
+      <div class="key"><kbd>W</kbd><kbd>S</kbd> Gas / Brake</div>
+      <div class="key"><kbd>A</kbd><kbd>D</kbd> Steer</div>
+      <div class="key"><kbd>Shift</kbd> Boost</div>
+      <div class="key"><kbd>Space</kbd> Handbrake</div>
+      <div class="key"><kbd>R</kbd> Respawn</div>
+      <div class="key"><kbd>Q</kbd> Cinematic FX</div>
+      <div class="key"><kbd>F</kbd> Siren</div>
+    </div>
+    <button id="play">Start shift</button>
+    <div class="best">Best shift ¥ <b id="best">0</b></div>
+  </div>
+</div>
+
+<div class="overlay hide" id="over">
+  <div class="card">
+    <div class="jp-title" style="color:#ff8fae">SHIFT OVER</div>
+    <div class="stats">
+      <div>Patients<b id="fPatients">0</b></div>
+      <div>Distance<b id="fDist">0 km</b></div>
+      <div>Earned<b id="fMoney">¥0</b></div>
+    </div>
+    <button id="again">Next shift</button>
+    <div class="best">Best shift ¥ <b id="fBest">0</b></div>
+  </div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three/three.module.js",
+    "three/addons/": "./vendor/three/addons/"
+  }
+}
+</script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
